@@ -1,13 +1,20 @@
 version: 2
 updates:
-  # GitHub Actions の checkout/setup-node などを定期更新する。
+  # GitHub Actions の SHA ピン留めを定期更新する。
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     labels:
       - "dependencies"
       - "github-actions"
+    open-pull-requests-limit: 5
 
   # TypeScript、Vitest、Google APIs、Winston などの npm 依存を定期更新する。
   # cooldown は version update のみ対象。security update は遅延されない。
@@ -19,7 +26,17 @@ updates:
       semver-major-days: 30
       semver-minor-days: 7
       semver-patch-days: 3
+    groups:
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+      dev-dependencies-minor-patch:
+        dependency-type: "development"
+        update-types:
+          - "minor"
+          - "patch"
     labels:
       - "dependencies"
       - "npm"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 10
