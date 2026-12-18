@@ -1,0 +1,12 @@
+# Default owner
+* @hihiroya
+
+# Security-critical configuration and workflows
+/.github/ @hihiroya
+/.npmrc @hihiroya
+/package.json @hihiroya
+/package-lock.json @hihiroya
+/scripts/ @hihiroya
+/src/config.ts @hihiroya
+/src/discord.ts @hihiroya
+/src/calendar.ts @hihiroya

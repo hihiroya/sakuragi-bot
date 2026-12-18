@@ -1,0 +1,86 @@
+name: Dependabot Auto-Merge
+
+on:
+  schedule:
+    # Check every 6 hours for passing, non-major (or security) Dependabot PRs
+    - cron: "15 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-auto-merge
+  cancel-in-progress: false
+
+jobs:
+  auto-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Validate and merge safe Dependabot PRs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          prs="$(gh pr list --repo "$REPO" --author "app/dependabot" --state open --json number,title,isDraft,labels,headRepositoryOwner,headRepository,mergeable,statusCheckRollup)"
+
+          count="$(printf '%s' "$prs" | jq 'length')"
+          echo "Found ${count} open Dependabot PR(s)."
+
+          for row in $(printf '%s' "$prs" | jq -r '.[] | @base64'); do
+            pr_json="$(printf '%s' "$row" | base64 --decode)"
+            pr_number="$(printf '%s' "$pr_json" | jq -r '.number')"
+            title="$(printf '%s' "$pr_json" | jq -r '.title')"
+            is_draft="$(printf '%s' "$pr_json" | jq -r '.isDraft')"
+            mergeable="$(printf '%s' "$pr_json" | jq -r '.mergeable')"
+            head_owner="$(printf '%s' "$pr_json" | jq -r '.headRepositoryOwner.login')"
+            head_name="$(printf '%s' "$pr_json" | jq -r '.headRepository.name')"
+            labels="$(printf '%s' "$pr_json" | jq -r '[.labels[].name] | join(",")')"
+
+            if [ "${head_owner}/${head_name}" != "$REPO" ]; then
+              echo "Skipping PR #${pr_number}: external repository (${head_owner}/${head_name})."
+              continue
+            fi
+
+            if [ "$is_draft" = "true" ]; then
+              echo "Skipping PR #${pr_number}: draft."
+              continue
+            fi
+
+            if [ "$mergeable" != "MERGEABLE" ]; then
+              echo "Skipping PR #${pr_number}: not mergeable (${mergeable})."
+              continue
+            fi
+
+            # Skip semver-major bumps unless labeled security
+            is_major="false"
+            if [[ "$title" =~ from[[:space:]]+v?([0-9]+)\.[0-9]+.*[[:space:]]to[[:space:]]+v?([0-9]+)\.[0-9]+ ]]; then
+              if [ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" ]; then
+                is_major="true"
+              fi
+            fi
+
+            if [ "$is_major" = "true" ] && [[ ",${labels}," != *",security,"* ]]; then
+              echo "Skipping PR #${pr_number}: major version bump (${title})."
+              continue
+            fi
+
+            total_checks="$(printf '%s' "$pr_json" | jq '.statusCheckRollup | length')"
+            non_passing="$(printf '%s' "$pr_json" | jq '[.statusCheckRollup[] | select(.status != "COMPLETED" or (.conclusion != "SUCCESS" and .conclusion != "NEUTRAL" and .conclusion != "SKIPPED"))] | length')"
+
+            if [ "$total_checks" = "0" ] || [ "$non_passing" != "0" ]; then
+              echo "Skipping PR #${pr_number}: checks not all passing (total=${total_checks}, non_passing=${non_passing})."
+              continue
+            fi
+
+            echo "Merging Dependabot PR #${pr_number}: ${title}"
+            gh pr merge "$pr_number" --repo "$REPO" --squash --delete-branch || true
+          done
