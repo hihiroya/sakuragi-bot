@@ -127,9 +127,9 @@ export function normalizeCalendarDescription(description: string | null | undefi
     return undefined;
   }
 
-  const decoded = decodeHtmlEntities(description);
-  const withoutTags = stripHtmlTags(decoded);
-  const normalizedLinks = normalizeGoogleRedirectLinks(withoutTags);
+  const withoutTags = stripHtmlTags(description);
+  const decoded = decodeHtmlEntities(withoutTags);
+  const normalizedLinks = normalizeGoogleRedirectLinks(decoded);
   const normalizedWhitespace = normalizedLinks
     .replace(/\r\n/g, "\n")
     .replace(/[ \t]+\n/g, "\n")
@@ -151,21 +151,29 @@ export function normalizeGoogleRedirectLinks(text: string): string {
   });
 }
 
+const HTML_ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": "\"",
+  "&#39;": "'",
+  "&nbsp;": " "
+};
+
 export function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, "\"")
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ");
+  return text.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, entity => HTML_ENTITIES[entity] ?? entity);
 }
 
 function stripHtmlTags(text: string): string {
-  return text
+  let current = text
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<[^>]*>/g, "");
+    .replace(/<\/p>/gi, "\n");
+  let previous: string;
+  do {
+    previous = current;
+    current = current.replace(/<[^<>]*>/g, "");
+  } while (current !== previous);
+  return current;
 }
 
 function isRetryableCalendarFailure(error: unknown): boolean {

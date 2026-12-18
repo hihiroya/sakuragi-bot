@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type CalendarClient,
   createGoogleCalendarClient,
+  decodeHtmlEntities,
   listAgendaEvents,
   listGoogleCalendarEvents,
   normalizeCalendarDescription,
@@ -174,6 +175,15 @@ describe("normalizeCalendarDescription", () => {
   it("空文字やタグだけの場合は undefined を返す", () => {
     expect(normalizeCalendarDescription(" <br> ")).toBeUndefined();
     expect(normalizeCalendarDescription(undefined)).toBeUndefined();
+  });
+
+  it("入れ子の HTML タグも完全に除去する", () => {
+    expect(normalizeCalendarDescription("<scr<script>ipt>hello</scr</script>ipt>")).toBe("hello");
+  });
+
+  it("二重エスケープされた HTML entity を二重復号しない", () => {
+    expect(decodeHtmlEntities("&amp;lt;b&amp;gt;")).toBe("&lt;b&gt;");
+    expect(normalizeCalendarDescription("&lt;b&gt;そのまま&lt;/b&gt;")).toBe("<b>そのまま</b>");
   });
 });
 
