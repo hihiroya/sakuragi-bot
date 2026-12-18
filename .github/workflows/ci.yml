@@ -36,8 +36,6 @@ jobs:
           check-latest: true
           cache: "npm"
 
-      # Keep install source allow flags enforced independently of bundled npm.
-      - run: npm install --global npm@11.15.0 --ignore-scripts --no-audit
       - run: npm --version
       - run: node scripts/check-lockfile.mjs
       - run: npm ci --ignore-scripts --no-audit
